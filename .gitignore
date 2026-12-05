@@ -41,3 +41,7 @@ pnpm-debug.log*
 supabase/.branches
 supabase/.temp
 supabase/.env
+
+# Playwright
+test-results/
+playwright-report/

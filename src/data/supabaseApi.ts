@@ -1,11 +1,11 @@
 // Implementación real: Supabase (Postgres con RLS + Storage privado + Realtime).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Snapshot, TableInput, TableName, TableRow } from '../types'
+import type { Delivery, DeliveryInput, Snapshot, TableInput, TableName, TableRow } from '../types'
 import { STORAGE_BUCKET } from '../lib/constants'
 import { AppError } from '../lib/errors'
 import { uid } from '../lib/utils'
-import { TABLES, type DataApi } from './api'
+import { SNAPSHOT_TABLES, type DataApi } from './api'
 
 const PAGE_SIZE = 1000
 const SIGNED_URL_TTL_SECONDS = 60 * 60
@@ -13,8 +13,10 @@ const IN_FILTER_CHUNK = 100
 
 type Row = Record<string, unknown>
 
+type SnapshotRow<T extends keyof Snapshot> = Snapshot[T][number]
+
 /** Postgres regresa numeric/time en formatos que normalizamos para la app. */
-function normalize<T extends TableName>(table: T, raw: Row): TableRow[T] {
+function normalize<T extends keyof Snapshot>(table: T, raw: Row): SnapshotRow<T> {
   const row: Row = { ...raw }
   delete row.owner_id
   switch (table) {
@@ -33,7 +35,7 @@ function normalize<T extends TableName>(table: T, raw: Row): TableRow[T] {
       row.scheduled_time = typeof row.scheduled_time === 'string' ? row.scheduled_time.slice(0, 5) : null
       break
   }
-  return row as unknown as TableRow[T]
+  return row as unknown as SnapshotRow<T>
 }
 
 /** Nunca enviamos columnas administradas por la base de datos. */
@@ -47,8 +49,8 @@ function clean(values: Row): Row {
 }
 
 export function createSupabaseApi(client: SupabaseClient): DataApi {
-  async function fetchAll<T extends TableName>(table: T): Promise<TableRow[T][]> {
-    const result: TableRow[T][] = []
+  async function fetchAll<T extends keyof Snapshot>(table: T): Promise<SnapshotRow<T>[]> {
+    const result: SnapshotRow<T>[] = []
     for (let from = 0; ; from += PAGE_SIZE) {
       const { data, error } = await client
         .from(table)
@@ -75,8 +77,8 @@ export function createSupabaseApi(client: SupabaseClient): DataApi {
     mode: 'supabase',
 
     async loadAll() {
-      const [customers, orders, products, payments, deliveries] = await Promise.all(TABLES.map((t) => fetchAll(t)))
-      return { customers, orders, products, payments, deliveries } as Snapshot
+      const lists = await Promise.all(SNAPSHOT_TABLES.map((t) => fetchAll(t)))
+      return Object.fromEntries(SNAPSHOT_TABLES.map((t, i) => [t, lists[i]])) as unknown as Snapshot
     },
 
     async insert<T extends TableName>(table: T, values: TableInput[T]) {
@@ -86,7 +88,7 @@ export function createSupabaseApi(client: SupabaseClient): DataApi {
         .select('*')
         .single()
       if (error) throw error
-      return normalize(table, data as Row)
+      return normalize(table, data as Row) as TableRow[T]
     },
 
     async update<T extends TableName>(table: T, id: string, patch: Partial<TableInput[T]>) {
@@ -98,7 +100,7 @@ export function createSupabaseApi(client: SupabaseClient): DataApi {
         .maybeSingle()
       if (error) throw error
       if (!data) throw new AppError('El registro ya no existe o no tienes permiso para editarlo.')
-      return normalize(table, data as Row)
+      return normalize(table, data as Row) as TableRow[T]
     },
 
     async updateMany<T extends TableName>(table: T, ids: string[], patch: Partial<TableInput[T]>) {
@@ -111,7 +113,7 @@ export function createSupabaseApi(client: SupabaseClient): DataApi {
           .in('id', chunk)
           .select('*')
         if (error) throw error
-        updated.push(...((data ?? []) as Row[]).map((r) => normalize(table, r)))
+        updated.push(...((data ?? []) as Row[]).map((r) => normalize(table, r) as TableRow[T]))
       }
       return updated
     },
@@ -119,6 +121,31 @@ export function createSupabaseApi(client: SupabaseClient): DataApi {
     async remove(table: TableName, id: string) {
       const { error } = await client.from(table).delete().eq('id', id)
       if (error) throw error
+    },
+
+    async saveDelivery(input: DeliveryInput, productIds: string[], id?: string): Promise<Delivery> {
+      // Función de Postgres: guarda la entrega, sus productos y sus estados en una sola transacción.
+      const { data, error } = await client.rpc('save_delivery', {
+        p_delivery_id: id ?? null,
+        p_customer_id: input.customer_id,
+        p_location: input.location,
+        p_scheduled_date: input.scheduled_date,
+        p_scheduled_time: input.scheduled_time,
+        p_delivered_date: input.delivered_date,
+        p_notes: input.notes,
+        p_product_ids: productIds,
+      })
+      if (error) throw error
+      return normalize('deliveries', data as Row)
+    },
+
+    async setDeliveryDelivered(id: string, date: string | null): Promise<Delivery> {
+      const { data, error } = await client.rpc('set_delivery_delivered', {
+        p_delivery_id: id,
+        p_delivered_date: date,
+      })
+      if (error) throw error
+      return normalize('deliveries', data as Row)
     },
 
     async uploadImage(image: Blob) {

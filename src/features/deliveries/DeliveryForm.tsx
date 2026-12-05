@@ -12,6 +12,7 @@ import { Sheet } from '../../components/ui/Sheet'
 import { deliverableProducts } from '../../lib/calc'
 import { DELIVERABLE_STATUSES } from '../../lib/constants'
 import { toUserMessage } from '../../lib/errors'
+import { LIMITS } from '../../lib/limits'
 import { addDaysISO, formatMoney, todayISO } from '../../lib/format'
 import { cn, emptyToNull } from '../../lib/utils'
 
@@ -36,7 +37,7 @@ export function DeliveryForm({
     if (existing) return new Set((derived.productsByDelivery.get(existing.id) ?? []).map((p) => p.id))
     if (productIds) return new Set(productIds)
     const list = derived.productsByCustomer.get(customerId ?? '') ?? []
-    return new Set(deliverableProducts(list).filter((p) => DELIVERABLE_STATUSES.includes(p.status)).map((p) => p.id))
+    return new Set(deliverableProducts(list, derived.deliveryIdByProduct).filter((p) => DELIVERABLE_STATUSES.includes(p.status)).map((p) => p.id))
   })
   const [location, setLocation] = useState(
     existing?.location ?? initialCustomer?.meeting_point ?? initialCustomer?.address ?? '',
@@ -50,7 +51,7 @@ export function DeliveryForm({
 
   const customerRecord = derived.customersById.get(customer)
   const candidates = useMemo(
-    () => deliverableProducts(derived.productsByCustomer.get(customer) ?? [], existing?.id),
+    () => deliverableProducts(derived.productsByCustomer.get(customer) ?? [], derived.deliveryIdByProduct, existing?.id),
     [derived, customer, existing?.id],
   )
   // Al editar una entrega ya realizada, sus productos ya están "entregados": se muestran igual.
@@ -68,7 +69,7 @@ export function DeliveryForm({
   const changeCustomer = (id: string) => {
     setCustomer(id)
     const c = derived.customersById.get(id)
-    const list = deliverableProducts(derived.productsByCustomer.get(id) ?? [])
+    const list = deliverableProducts(derived.productsByCustomer.get(id) ?? [], derived.deliveryIdByProduct)
     setSelected(new Set(list.filter((p) => DELIVERABLE_STATUSES.includes(p.status)).map((p) => p.id)))
     setLocation(c?.meeting_point ?? c?.address ?? '')
   }
@@ -222,6 +223,7 @@ export function DeliveryForm({
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="Ej. Plaza Galerías, entrada principal"
+                maxLength={LIMITS.location}
                 autoComplete="off"
               />
               {locationChips.length > 0 && (
@@ -278,7 +280,7 @@ export function DeliveryForm({
 
         <Field label="Notas de la entrega">
           {(id) => (
-            <Textarea id={id} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej. Llevar cambio, tocar el timbre 2…" />
+            <Textarea id={id} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej. Llevar cambio, tocar el timbre 2…" maxLength={LIMITS.notes} />
           )}
         </Field>
       </form>

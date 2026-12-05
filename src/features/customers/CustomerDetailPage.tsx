@@ -65,7 +65,7 @@ export function CustomerDetailPage() {
 
   if (!customer || !info) return <NotFoundPage title="Cliente no encontrado" />
 
-  const deliverable = deliverableProducts(products).filter((p) => p.status === 'received' || p.status === 'ready')
+  const deliverable = deliverableProducts(products, derived.deliveryIdByProduct).filter((p) => p.status === 'received' || p.status === 'ready')
   const phoneLink = telLink(customer.phone || customer.whatsapp)
   const mapsUrl = customer.address
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(customer.address)}`
@@ -124,7 +124,7 @@ export function CustomerDetailPage() {
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4">
           <Card className="p-4">
             <div className="grid grid-cols-2 gap-2">
@@ -285,7 +285,7 @@ export function CustomerDetailPage() {
             (deliveries.length === 0 ? (
               <EmptyState icon={Truck} title="Sin entregas" description="Programa una entrega cuando sus productos estén listos." />
             ) : (
-              <div className="grid gap-3">
+              <div className="grid grid-cols-1 gap-3">
                 {deliveries.map((d) => (
                   <DeliveryCard key={d.id} delivery={d} showCustomer={false} />
                 ))}

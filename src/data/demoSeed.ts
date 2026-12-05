@@ -1,7 +1,7 @@
 // Datos de ejemplo realistas para el modo demostración.
 // Las fechas se generan relativas a "hoy" para que la demo siempre se vea actual.
 
-import type { Customer, Delivery, Order, Payment, PaymentMethod, Product, ProductStatus, Snapshot } from '../types'
+import type { Customer, Delivery, DeliveryItem, Order, Payment, PaymentMethod, Product, ProductStatus, Snapshot } from '../types'
 import { addDaysISO, todayISO } from '../lib/format'
 import { uid } from '../lib/utils'
 import { seedImagePath, type Silhouette } from './demoImages'
@@ -110,6 +110,7 @@ export function createDemoSnapshot(today: string = todayISO()): Snapshot {
   const d5 = delivery(daniela, 'Andares, estacionamiento de Palacio de Hierro', 3, '13:00', null)
 
   // ── Productos ──
+  const deliveryItems: DeliveryItem[] = []
   const product = (
     o: Order | null,
     c: Customer,
@@ -127,11 +128,12 @@ export function createDemoSnapshot(today: string = todayISO()): Snapshot {
     url: string | null = null,
   ): Product => {
     const orderDate = o ? o.purchase_date : day(-1)
+    const id = uid()
+    if (d) deliveryItems.push({ id: uid(), delivery_id: d.id, product_id: id, created_at: d.created_at })
     return {
-      id: uid(),
+      id,
       order_id: o?.id ?? null,
       customer_id: c.id,
-      delivery_id: d?.id ?? null,
       name,
       image_path: seedImagePath(silhouette, hex),
       shein_url: url,
@@ -221,5 +223,6 @@ export function createDemoSnapshot(today: string = todayISO()): Snapshot {
     products,
     payments,
     deliveries: [d1, d2, d3, d4, d5],
+    delivery_items: deliveryItems,
   }
 }

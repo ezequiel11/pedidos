@@ -6,7 +6,7 @@ import type { DataApi } from './api'
 import { DataContext, type DataActions, type DataContextValue } from './context'
 import { createImageResolver } from './imageUrls'
 
-const EMPTY: Snapshot = { customers: [], orders: [], products: [], payments: [], deliveries: [] }
+const EMPTY: Snapshot = { customers: [], orders: [], products: [], payments: [], deliveries: [], delivery_items: [] }
 const FOCUS_REFRESH_MS = 15_000
 const REMOTE_DEBOUNCE_MS = 400
 
@@ -174,6 +174,8 @@ export function DataProvider({ api, children }: { api: DataApi; children: ReactN
         }
         if (previous?.image_path && previous.image_path !== imagePath) removeImagesQuietly([previous.image_path])
         applyRows('products', [row])
+        // Al cambiar de cliente, el producto sale de su entrega y sus pagos dirigidos pasan al saldo general.
+        if (previous && previous.customer_id !== row.customer_id) await reloadAfterChange()
         return row
       },
 
@@ -209,31 +211,8 @@ export function DataProvider({ api, children }: { api: DataApi; children: ReactN
       },
 
       async saveDelivery(input, productIds, id) {
-        const snapshot = snapshotRef.current
-        const previous = id ? snapshot.deliveries.find((d) => d.id === id) : undefined
-        const delivery = id ? await api.update('deliveries', id, input) : await api.insert('deliveries', input)
-        const map = productsById()
-        const current = snapshot.products.filter((p) => p.delivery_id === delivery.id).map((p) => p.id)
-        const toAdd = productIds.filter((pid) => !current.includes(pid))
-        const toRemove = current.filter((pid) => !productIds.includes(pid))
-        try {
-          if (delivery.delivered_date) {
-            await api.updateMany('products', productIds, { delivery_id: delivery.id, status: 'delivered' })
-          } else {
-            const received = toAdd.filter((pid) => map.get(pid)?.status === 'received')
-            const rest = toAdd.filter((pid) => !received.includes(pid))
-            if (received.length) await api.updateMany('products', received, { delivery_id: delivery.id, status: 'ready' })
-            if (rest.length) await api.updateMany('products', rest, { delivery_id: delivery.id })
-            if (previous?.delivered_date) {
-              const delivered = productIds.filter((pid) => map.get(pid)?.status === 'delivered')
-              if (delivered.length) await api.updateMany('products', delivered, { status: 'ready' })
-            }
-          }
-          if (toRemove.length) await api.updateMany('products', toRemove, { delivery_id: null })
-        } catch (error) {
-          if (!id) await api.remove('deliveries', delivery.id).catch(() => undefined)
-          throw error
-        }
+        // Operación atómica: entrega + productos + estados en una sola transacción.
+        const delivery = await api.saveDelivery(input, productIds, id)
         await reloadAfterChange()
         return delivery
       },
@@ -244,18 +223,12 @@ export function DataProvider({ api, children }: { api: DataApi; children: ReactN
       },
 
       async markDeliveryDelivered(id, date) {
-        await api.update('deliveries', id, { delivered_date: date })
-        const ids = snapshotRef.current.products.filter((p) => p.delivery_id === id).map((p) => p.id)
-        if (ids.length) await api.updateMany('products', ids, { status: 'delivered' })
+        await api.setDeliveryDelivered(id, date)
         await reloadAfterChange()
       },
 
       async undoDeliveryDelivered(id) {
-        await api.update('deliveries', id, { delivered_date: null })
-        const ids = snapshotRef.current.products
-          .filter((p) => p.delivery_id === id && p.status === 'delivered')
-          .map((p) => p.id)
-        if (ids.length) await api.updateMany('products', ids, { status: 'ready' })
+        await api.setDeliveryDelivered(id, null)
         await reloadAfterChange()
       },
 

@@ -11,3 +11,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** Nombres (nunca valores) de variables de Supabase mal nombradas; lo define vite.config.ts. */
+declare const __SUPABASE_ENV_HINT__: string[]

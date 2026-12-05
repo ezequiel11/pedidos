@@ -12,6 +12,7 @@ import { Spinner } from '../../components/ui/misc'
 import { CATEGORIES, PRODUCT_STATUSES, PRODUCT_STATUS_META, SIZE_SUGGESTIONS } from '../../lib/constants'
 import { productFinancials } from '../../lib/calc'
 import { toUserMessage } from '../../lib/errors'
+import { LIMITS } from '../../lib/limits'
 import { formatDate, formatMoney, formatPercent, parseAmount, todayISO } from '../../lib/format'
 import { prepareImage } from '../../lib/image'
 import { cn, emptyToNull, isSafeHttpUrl } from '../../lib/utils'
@@ -141,8 +142,11 @@ export function ProductForm({
     if (!form.name.trim()) e.name = 'Escribe el nombre del producto.'
     if (!form.customerId) e.customerId = 'Selecciona o crea un cliente.'
     if (!Number.isInteger(qty) || qty < 1) e.quantity = 'La cantidad debe ser 1 o más.'
+    else if (qty > LIMITS.quantity) e.quantity = `La cantidad máxima es ${LIMITS.quantity}.`
     if (form.unitCost.trim() && (!Number.isFinite(cost) || cost < 0)) e.unitCost = 'Escribe un costo válido.'
+    else if (cost > LIMITS.amount) e.unitCost = 'El costo es demasiado alto.'
     if (form.unitPrice.trim() && (!Number.isFinite(price) || price < 0)) e.unitPrice = 'Escribe un precio válido.'
+    else if (price > LIMITS.amount) e.unitPrice = 'El precio es demasiado alto.'
     if (!form.orderDate) e.orderDate = 'Elige la fecha del pedido.'
     const url = normalizeUrl(form.sheinUrl)
     if (url && !isSafeHttpUrl(url)) e.sheinUrl = 'El enlace no es válido.'
@@ -157,12 +161,10 @@ export function ProductForm({
       toast.error('Revisa los campos marcados.')
       return
     }
-    const customerChanged = existing && existing.customer_id !== form.customerId
     const input: ProductInput = {
       name: form.name.trim(),
       customer_id: form.customerId,
       order_id: form.orderId || null,
-      delivery_id: customerChanged ? null : (existing?.delivery_id ?? null),
       image_path: existing?.image_path ?? null,
       shein_url: emptyToNull(normalizeUrl(form.sheinUrl)),
       category: emptyToNull(form.category),
@@ -296,6 +298,7 @@ export function ProductForm({
               value={form.name}
               onChange={(e) => set('name', e.target.value)}
               placeholder="Ej. Vestido midi floral"
+              maxLength={LIMITS.name}
               aria-invalid={errors.name ? true : undefined}
               aria-describedby={d}
               autoComplete="off"
@@ -344,7 +347,7 @@ export function ProductForm({
           </Field>
           <Field label="Color" className="col-span-2 sm:col-span-1">
             {(id) => (
-              <Input id={id} value={form.color} onChange={(e) => set('color', e.target.value)} placeholder="Ej. Negro" autoComplete="off" />
+              <Input id={id} value={form.color} onChange={(e) => set('color', e.target.value)} placeholder="Ej. Negro" maxLength={LIMITS.color} autoComplete="off" />
             )}
           </Field>
         </div>
@@ -352,7 +355,7 @@ export function ProductForm({
         <Field label="Talla">
           {(id) => (
             <div className="space-y-2">
-              <Input id={id} value={form.size} onChange={(e) => set('size', e.target.value)} placeholder="Ej. M, 24.5, 6 años" autoComplete="off" />
+              <Input id={id} value={form.size} onChange={(e) => set('size', e.target.value)} placeholder="Ej. M, 24.5, 6 años" maxLength={LIMITS.size} autoComplete="off" />
               <div className="flex flex-wrap gap-1.5">
                 {SIZE_SUGGESTIONS.map((s) => (
                   <button
@@ -485,6 +488,7 @@ export function ProductForm({
                 value={form.sheinUrl}
                 onChange={(e) => set('sheinUrl', e.target.value)}
                 placeholder="https://www.shein.com.mx/…"
+                maxLength={LIMITS.url}
                 aria-invalid={errors.sheinUrl ? true : undefined}
                 aria-describedby={d}
                 autoComplete="off"
@@ -506,7 +510,7 @@ export function ProductForm({
 
         <Field label="Notas">
           {(id) => (
-            <Textarea id={id} value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Detalles, cambios, recordatorios…" />
+            <Textarea id={id} value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Detalles, cambios, recordatorios…" maxLength={LIMITS.notes} />
           )}
         </Field>
       </form>

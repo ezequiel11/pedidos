@@ -112,7 +112,7 @@ function OrdersList() {
       {orders.length === 0 ? (
         <EmptyState icon={PackageSearch} title="Sin resultados" description="Ningún pedido coincide con tu búsqueda." />
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {orders.map((o) => (
             <OrderCard key={o.id} order={o} />
           ))}

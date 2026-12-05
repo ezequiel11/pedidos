@@ -8,6 +8,7 @@ import { Field, Input, MoneyInput, Textarea } from '../../components/ui/Field'
 import { Sheet } from '../../components/ui/Sheet'
 import { nextOrderNumber } from '../../lib/calc'
 import { toUserMessage } from '../../lib/errors'
+import { LIMITS } from '../../lib/limits'
 import { addDaysISO, parseAmount, todayISO } from '../../lib/format'
 import { emptyToNull } from '../../lib/utils'
 
@@ -48,6 +49,7 @@ export function OrderForm({ orderId, onClose }: { orderId?: string; onClose: () 
     if (!purchaseDate) e.purchaseDate = 'Elige la fecha de compra.'
     if (eta && purchaseDate && eta < purchaseDate) e.eta = 'La llegada no puede ser antes de la compra.'
     if (!Number.isFinite(shippingCost) || shippingCost < 0) e.shipping = 'Escribe un costo de envío válido.'
+    else if (shippingCost > LIMITS.amount) e.shipping = 'El costo de envío es demasiado alto.'
     setErrors(e)
     if (Object.keys(e).length) return
 
@@ -96,6 +98,7 @@ export function OrderForm({ orderId, onClose }: { orderId?: string; onClose: () 
                 id={id}
                 value={orderNumber}
                 onChange={(e) => setOrderNumber(e.target.value)}
+                maxLength={LIMITS.orderNumber}
                 aria-invalid={errors.orderNumber ? true : undefined}
                 aria-describedby={d}
                 autoComplete="off"
@@ -109,6 +112,7 @@ export function OrderForm({ orderId, onClose }: { orderId?: string; onClose: () 
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
                 placeholder="Ej. GSU1N82K7QX00A1"
+                maxLength={LIMITS.sheinReference}
                 className="uppercase placeholder:normal-case"
                 aria-describedby={d}
                 autoComplete="off"
@@ -161,6 +165,7 @@ export function OrderForm({ orderId, onClose }: { orderId?: string; onClose: () 
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Cupones usados, paquetería, número de guía…"
+              maxLength={LIMITS.notes}
             />
           )}
         </Field>

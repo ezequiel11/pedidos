@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button'
 import { Field, Input, Textarea } from '../../components/ui/Field'
 import { Sheet } from '../../components/ui/Sheet'
 import { toUserMessage } from '../../lib/errors'
+import { LIMITS } from '../../lib/limits'
 import { normalizeWhatsAppNumber } from '../../lib/format'
 import { emptyToNull } from '../../lib/utils'
 
@@ -79,6 +80,7 @@ export function CustomerForm({ customerId, onClose }: { customerId?: string; onC
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ej. María Fernanda López"
+              maxLength={LIMITS.name}
               aria-invalid={errors.name ? true : undefined}
               aria-describedby={d}
               autoComplete="off"
@@ -94,6 +96,7 @@ export function CustomerForm({ customerId, onClose }: { customerId?: string; onC
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="10 dígitos"
+              maxLength={LIMITS.phone}
               autoComplete="off"
             />
           )}
@@ -120,6 +123,7 @@ export function CustomerForm({ customerId, onClose }: { customerId?: string; onC
                   value={whatsapp}
                   onChange={(e) => setWhatsapp(e.target.value)}
                   placeholder="10 dígitos"
+                  maxLength={LIMITS.phone}
                   aria-invalid={errors.whatsapp ? true : undefined}
                   aria-describedby={d}
                   autoComplete="off"
@@ -136,6 +140,7 @@ export function CustomerForm({ customerId, onClose }: { customerId?: string; onC
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               placeholder="Calle, número, colonia, municipio"
+              maxLength={LIMITS.address}
             />
           )}
         </Field>
@@ -146,6 +151,7 @@ export function CustomerForm({ customerId, onClose }: { customerId?: string; onC
               value={meetingPoint}
               onChange={(e) => setMeetingPoint(e.target.value)}
               placeholder="Ej. Plaza Galerías, entrada principal"
+              maxLength={LIMITS.meetingPoint}
               aria-describedby={d}
               autoComplete="off"
             />
@@ -153,7 +159,7 @@ export function CustomerForm({ customerId, onClose }: { customerId?: string; onC
         </Field>
         <Field label="Notas">
           {(id) => (
-            <Textarea id={id} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Preferencias, horarios, tallas habituales…" />
+            <Textarea id={id} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Preferencias, horarios, tallas habituales…" maxLength={LIMITS.notes} />
           )}
         </Field>
       </form>

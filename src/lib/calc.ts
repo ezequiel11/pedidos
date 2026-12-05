@@ -43,9 +43,9 @@ export function paymentStatusFor(dueCents: number, paidCents: number): PaymentSt
   return paidCents > 0 ? 'partial' : 'pending'
 }
 
-export function productDeliveryStatus(p: Pick<Product, 'status' | 'delivery_id'>): ProductDeliveryStatus {
-  if (p.status === 'delivered') return 'delivered'
-  return p.delivery_id ? 'scheduled' : 'unscheduled'
+export function productDeliveryStatus(status: ProductStatus, deliveryId: string | null | undefined): ProductDeliveryStatus {
+  if (status === 'delivered') return 'delivered'
+  return deliveryId ? 'scheduled' : 'unscheduled'
 }
 
 export interface ProductInfo extends ProductFinancials {
@@ -54,6 +54,8 @@ export interface ProductInfo extends ProductFinancials {
   balance: number
   paymentStatus: PaymentStatus
   deliveryStatus: ProductDeliveryStatus
+  /** Entrega en la que está incluido (null si no está en ninguna). */
+  deliveryId: string | null
 }
 
 export interface CustomerInfo {
@@ -140,6 +142,8 @@ export interface Derived {
   productsByCustomer: Map<string, Product[]>
   productsByOrder: Map<string, Product[]>
   productsByDelivery: Map<string, Product[]>
+  /** productId → deliveryId */
+  deliveryIdByProduct: Map<string, string>
   paymentsByCustomer: Map<string, Payment[]>
   deliveriesByCustomer: Map<string, Delivery[]>
   stats: DashboardStats
@@ -149,12 +153,14 @@ export function emptyStatusCounts(): Record<ProductStatus, number> {
   return Object.fromEntries(PRODUCT_STATUSES.map((s) => [s, 0])) as Record<ProductStatus, number>
 }
 
-function byDateThenCreated<T extends { created_at: string }>(dateOf: (item: T) => string | null) {
+/** Orden cronológico: fecha, luego fecha de registro y, en empate, el id (igual que en la base de datos). */
+function byDateThenCreated<T extends { id: string; created_at: string }>(dateOf: (item: T) => string | null) {
   return (a: T, b: T) => {
     const da = dateOf(a) ?? ''
     const db = dateOf(b) ?? ''
     if (da !== db) return da < db ? -1 : 1
-    return a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0
+    if (a.created_at !== b.created_at) return a.created_at < b.created_at ? -1 : 1
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
   }
 }
 
@@ -214,12 +220,19 @@ export function nextOrderNumber(orders: Pick<Order, 'order_number'>[]): string {
 }
 
 export function computeDerived(snapshot: Snapshot, today: string = todayISO()): Derived {
-  const { customers, orders, products, payments, deliveries } = snapshot
+  const { customers, orders, products, payments, deliveries, delivery_items } = snapshot
 
   const customersById = new Map(customers.map((c) => [c.id, c]))
   const ordersById = new Map(orders.map((o) => [o.id, o]))
   const productsById = new Map(products.map((p) => [p.id, p]))
   const deliveriesById = new Map(deliveries.map((d) => [d.id, d]))
+
+  const deliveryIdByProduct = new Map<string, string>()
+  for (const item of delivery_items) {
+    if (productsById.has(item.product_id) && deliveriesById.has(item.delivery_id)) {
+      deliveryIdByProduct.set(item.product_id, item.delivery_id)
+    }
+  }
 
   const productsByCustomer = new Map<string, Product[]>()
   const productsByOrder = new Map<string, Product[]>()
@@ -227,7 +240,8 @@ export function computeDerived(snapshot: Snapshot, today: string = todayISO()): 
   for (const p of products) {
     push(productsByCustomer, p.customer_id, p)
     if (p.order_id) push(productsByOrder, p.order_id, p)
-    if (p.delivery_id) push(productsByDelivery, p.delivery_id, p)
+    const deliveryId = deliveryIdByProduct.get(p.id)
+    if (deliveryId) push(productsByDelivery, deliveryId, p)
   }
 
   const paymentsByCustomer = new Map<string, Payment[]>()
@@ -263,7 +277,8 @@ export function computeDerived(snapshot: Snapshot, today: string = todayISO()): 
         paid: fromCents(paidCents),
         balance: fromCents(Math.max(0, dueCents - paidCents)),
         paymentStatus: paymentStatusFor(dueCents, paidCents),
-        deliveryStatus: productDeliveryStatus(p),
+        deliveryStatus: productDeliveryStatus(p.status, deliveryIdByProduct.get(p.id)),
+        deliveryId: deliveryIdByProduct.get(p.id) ?? null,
       })
     }
 
@@ -294,7 +309,8 @@ export function computeDerived(snapshot: Snapshot, today: string = todayISO()): 
       paid: 0,
       balance: fin.totalPrice,
       paymentStatus: paymentStatusFor(toCents(fin.totalPrice), 0),
-      deliveryStatus: productDeliveryStatus(p),
+      deliveryStatus: productDeliveryStatus(p.status, deliveryIdByProduct.get(p.id)),
+      deliveryId: deliveryIdByProduct.get(p.id) ?? null,
     })
   }
 
@@ -386,7 +402,7 @@ export function computeDerived(snapshot: Snapshot, today: string = todayISO()): 
     }
     if (DELIVERABLE_STATUSES.includes(p.status)) {
       pendingDeliveryCount++
-      if (!p.delivery_id) unscheduledReadyCount++
+      if (!deliveryIdByProduct.has(p.id)) unscheduledReadyCount++
     }
   }
   const shippingCents = orders.reduce((sum, o) => sum + toCents(o.shipping_cost), 0)
@@ -435,15 +451,22 @@ export function computeDerived(snapshot: Snapshot, today: string = todayISO()): 
     productsByCustomer,
     productsByOrder,
     productsByDelivery,
+    deliveryIdByProduct,
     paymentsByCustomer,
     deliveriesByCustomer,
     stats,
   }
 }
 
-/** Productos de un cliente que se pueden agregar a una entrega (no entregados y sin otra entrega pendiente). */
-export function deliverableProducts(products: Product[], deliveryId?: string): Product[] {
-  return products.filter(
-    (p) => p.status !== 'delivered' && (!p.delivery_id || (deliveryId !== undefined && p.delivery_id === deliveryId)),
-  )
+/** Productos de un cliente que se pueden agregar a una entrega (no entregados y sin otra entrega). */
+export function deliverableProducts(
+  products: Product[],
+  deliveryIdByProduct: Map<string, string>,
+  deliveryId?: string,
+): Product[] {
+  return products.filter((p) => {
+    if (p.status === 'delivered') return false
+    const current = deliveryIdByProduct.get(p.id)
+    return !current || (deliveryId !== undefined && current === deliveryId)
+  })
 }

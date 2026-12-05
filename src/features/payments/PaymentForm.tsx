@@ -9,6 +9,7 @@ import { Field, Input, MoneyInput, Select, Textarea } from '../../components/ui/
 import { Sheet } from '../../components/ui/Sheet'
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABEL } from '../../lib/constants'
 import { toUserMessage } from '../../lib/errors'
+import { LIMITS } from '../../lib/limits'
 import { formatMoney, parseAmount, roundMoney, todayISO } from '../../lib/format'
 import { cn, emptyToNull } from '../../lib/utils'
 
@@ -65,6 +66,7 @@ export function PaymentForm({
     const e: typeof errors = {}
     if (!customer) e.customer = 'Selecciona el cliente que pagó.'
     if (!Number.isFinite(value) || value <= 0) e.amount = 'Escribe un monto mayor a $0.'
+    else if (value > LIMITS.amount) e.amount = 'El monto es demasiado alto.'
     if (!date) e.date = 'Elige la fecha del pago.'
     setErrors(e)
     if (Object.keys(e).length) return
@@ -247,7 +249,7 @@ export function PaymentForm({
         )}
 
         <Field label="Notas">
-          {(id) => <Textarea id={id} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej. Anticipo, folio de transferencia…" />}
+          {(id) => <Textarea id={id} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej. Anticipo, folio de transferencia…" maxLength={LIMITS.notes} />}
         </Field>
       </form>
     </Sheet>

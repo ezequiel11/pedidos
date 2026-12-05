@@ -6,6 +6,7 @@ import { formatPhone } from '../lib/format'
 import { toUserMessage } from '../lib/errors'
 import { matchesQuery } from '../lib/search'
 import { cn, emptyToNull } from '../lib/utils'
+import { LIMITS } from '../lib/limits'
 import { Button } from './ui/Button'
 import { Input } from './ui/Field'
 import { Avatar, SearchInput } from './ui/misc'
@@ -137,6 +138,7 @@ export function CustomerPicker({
                   onChange={(e) => setNewName(e.target.value)}
                   onKeyDown={onEnter}
                   placeholder="Ej. María López"
+                  maxLength={LIMITS.name}
                   autoComplete="off"
                   aria-invalid={nameError ? true : undefined}
                   autoFocus
@@ -155,6 +157,7 @@ export function CustomerPicker({
                   onChange={(e) => setNewPhone(e.target.value)}
                   onKeyDown={onEnter}
                   placeholder="10 dígitos"
+                  maxLength={LIMITS.phone}
                   autoComplete="off"
                 />
               </div>

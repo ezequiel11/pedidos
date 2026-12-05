@@ -37,7 +37,6 @@ export interface Product extends Timestamps {
   id: string
   order_id: string | null
   customer_id: string
-  delivery_id: string | null
   name: string
   image_path: string | null
   shein_url: string | null
@@ -78,6 +77,14 @@ export interface Delivery extends Timestamps {
   notes: string | null
 }
 
+/** Producto incluido en una entrega (un producto solo puede estar en una entrega). */
+export interface DeliveryItem {
+  id: string
+  delivery_id: string
+  product_id: string
+  created_at: string
+}
+
 type Editable<T> = Omit<T, 'id' | 'created_at' | 'updated_at'>
 
 export type CustomerInput = Editable<Customer>
@@ -92,9 +99,11 @@ export interface Snapshot {
   products: Product[]
   payments: Payment[]
   deliveries: Delivery[]
+  delivery_items: DeliveryItem[]
 }
 
-export type TableName = keyof Snapshot
+/** Tablas que se editan directamente. Los productos de cada entrega se guardan con `saveDelivery`. */
+export type TableName = Exclude<keyof Snapshot, 'delivery_items'>
 
 export interface TableRow {
   customers: Customer

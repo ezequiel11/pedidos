@@ -49,7 +49,7 @@ export function ProductDetail({ productId, onClose }: { productId: string; onClo
   const product = info.product
   const customer = derived.customersById.get(product.customer_id)
   const order = product.order_id ? derived.ordersById.get(product.order_id) : undefined
-  const delivery = product.delivery_id ? derived.deliveriesById.get(product.delivery_id) : undefined
+  const delivery = info.deliveryId ? derived.deliveriesById.get(info.deliveryId) : undefined
 
   const remove = () =>
     void confirm({

@@ -30,7 +30,7 @@ export function DeliveriesPage() {
   const readyGroups = useMemo(() => {
     const map = new Map<string, Product[]>()
     for (const p of snapshot.products) {
-      if (DELIVERABLE_STATUSES.includes(p.status) && !p.delivery_id) {
+      if (DELIVERABLE_STATUSES.includes(p.status) && !derived.deliveryIdByProduct.has(p.id)) {
         const list = map.get(p.customer_id)
         if (list) list.push(p)
         else map.set(p.customer_id, [p])
@@ -130,7 +130,7 @@ export function DeliveriesPage() {
         ) : visibleReady.length === 0 ? (
           <EmptyState icon={SearchX} title="Sin resultados" />
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {visibleReady.map(({ customer, products }) => (
               <ReadyGroupCard key={customer.id} customer={customer} products={products} />
             ))}
@@ -152,7 +152,7 @@ export function DeliveriesPage() {
         ) : visibleScheduled.length === 0 ? (
           <EmptyState icon={SearchX} title="Sin resultados" />
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {visibleScheduled.map((d) => (
               <DeliveryCard key={d.id} delivery={d} />
             ))}
@@ -165,7 +165,7 @@ export function DeliveriesPage() {
         ) : visibleDelivered.length === 0 ? (
           <EmptyState icon={SearchX} title="Sin resultados" />
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {visibleDelivered.map((d) => (
               <DeliveryCard key={d.id} delivery={d} />
             ))}
