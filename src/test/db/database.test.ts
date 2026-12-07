@@ -9,6 +9,7 @@ import { PGlite, type Transaction } from '@electric-sql/pglite'
 import { beforeAll, describe, expect, it } from 'vitest'
 import shimSql from './supabase-shim.sql?raw'
 import verifyInstallationSql from '../../../supabase/checks/verify_installation.sql?raw'
+import readme from '../../../README.md?raw'
 import { allocatePayments } from '../../lib/calc'
 import { LIMITS } from '../../lib/limits'
 import type { Payment, Product } from '../../types'
@@ -19,6 +20,17 @@ const migrationFiles = Object.entries(
   import.meta.glob<string>('../../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true }),
 ).sort(([a], [b]) => a.localeCompare(b))
 const migrations = migrationFiles.map(([, sql]) => sql)
+
+/** La consulta de "Verificar Row Level Security" del README, tal como se pega en SQL Editor. */
+function readmeRlsSnippet(): string {
+  const block = readme
+    .split('```sql\n')
+    .slice(1)
+    .map((part) => part.split('```')[0])
+    .find((sql) => sql.includes('clientes_visibles'))
+  if (!block) throw new Error('No encontré la consulta de RLS en el README')
+  return block.replace(/^ +/gm, '')
+}
 
 const ALICE = '0a000000-0000-4000-8000-000000000001'
 const BOB = '0b000000-0000-4000-8000-000000000002'
@@ -254,13 +266,14 @@ describe('Row Level Security: cada usuario solo ve sus datos', () => {
     )
   })
 
-  it('la prueba manual del README (simular otro usuario en SQL Editor) no muestra datos ajenos', async () => {
-    const seen = await db.transaction(async (tx) => {
-      await tx.exec('set local role authenticated')
-      await tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: BOB, role: 'authenticated' })])
-      return (await tx.query<{ n: number }>(`select count(*)::int as n from public.customers where id = $1`, [customer])).rows[0].n
-    })
-    expect(seen).toBe(0)
+  it('la consulta manual de RLS del README funciona tal cual en SQL Editor', async () => {
+    // Igual que el SQL Editor: todo el texto en una sola ejecución; se muestra el último resultado.
+    const snippet = readmeRlsSnippet()
+    const visible = async (sql: string) => Number((await db.exec(sql)).at(-1)?.rows[0]?.clientes_visibles)
+    expect(await visible(snippet)).toBe(0)
+    expect(await visible(snippet.replace('00000000-0000-0000-0000-000000000000', ALICE))).toBeGreaterThan(0)
+    // El cambio de rol dura solo esa ejecución.
+    expect((await db.query<{ current_user: string }>('select current_user')).rows[0].current_user).not.toBe('authenticated')
   })
 
   it('los usuarios anónimos no tienen acceso', async () => {

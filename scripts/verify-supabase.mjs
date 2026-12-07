@@ -24,17 +24,48 @@
 
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { createClient } from '@supabase/supabase-js'
 import { loadEnv } from 'vite'
 
+/**
+ * En macOS exporta los certificados del llavero del sistema a un archivo
+ * temporal. Hace falta en redes de empresa cuyo proxy inspecciona HTTPS con
+ * un certificado propio: Chrome y curl lo aceptan porque usan el llavero,
+ * pero Node no lo lee.
+ * @returns {string | undefined}
+ */
+function systemCertificatesFile() {
+  if (process.platform !== 'darwin') return undefined
+  const keychains = ['/Library/Keychains/System.keychain', '/System/Library/Keychains/SystemRootCertificates.keychain']
+  const pem = keychains
+    .map((keychain) => spawnSync('security', ['find-certificate', '-a', '-p', keychain], { encoding: 'utf8' }).stdout ?? '')
+    .join('\n')
+  if (!pem.includes('BEGIN CERTIFICATE')) return undefined
+  const current = process.env.NODE_EXTRA_CA_CERTS
+  const extra = current && existsSync(current) ? readFileSync(current, 'utf8') : ''
+  const file = join(tmpdir(), `pedidos-verify-ca-${process.pid}.pem`)
+  writeFileSync(file, `${extra}\n${pem}`)
+  return file
+}
+
 // Redes con proxy (p. ej. de empresa): Node solo usa HTTPS_PROXY si
-// NODE_USE_ENV_PROXY=1, así que el script se vuelve a lanzar con esa opción.
+// NODE_USE_ENV_PROXY=1, así que el script se vuelve a lanzar con esa opción
+// (y con los certificados del sistema, por si el proxy inspecciona HTTPS).
 if ((process.env.HTTPS_PROXY || process.env.https_proxy) && !process.env.NODE_USE_ENV_PROXY) {
+  const certificates = systemCertificatesFile()
   const rerun = spawnSync(process.execPath, process.argv.slice(1), {
     stdio: 'inherit',
-    env: { ...process.env, NODE_USE_ENV_PROXY: '1' },
+    env: {
+      ...process.env,
+      NODE_USE_ENV_PROXY: '1',
+      ...(certificates ? { NODE_EXTRA_CA_CERTS: certificates } : {}),
+    },
   })
+  if (certificates) rmSync(certificates, { force: true })
   process.exit(rerun.status ?? 1)
 }
 
@@ -238,9 +269,13 @@ try {
   settings = await res.json()
   ok('Conexión con Supabase y llave aceptada')
 } catch (error) {
+  const cause = /** @type {{ cause?: { code?: string } }} */ (error).cause?.code ?? ''
+  const tlsProblem = /CERT|SELF_SIGNED|ISSUER/.test(cause)
   fail(
-    `No se pudo conectar con ${url} (${error instanceof Error ? error.message : String(error)})`,
-    'Revisa la URL, tu conexión a internet y que el proyecto no esté pausado',
+    `No se pudo conectar con ${url} (${error instanceof Error ? error.message : String(error)}${cause ? `: ${cause}` : ''})`,
+    tlsProblem
+      ? 'Tu red inspecciona HTTPS con un certificado propio. Prueba desde otra red (casa o datos del celular) o define NODE_EXTRA_CA_CERTS con el certificado raíz de tu empresa'
+      : 'Revisa la URL, tu conexión a internet y que el proyecto no esté pausado (Supabase pausa los proyectos gratuitos inactivos)',
   )
   finish()
 }
@@ -392,26 +427,46 @@ try {
   if (typeof WebSocket === 'undefined') {
     warn('Esta versión de Node no tiene WebSocket; no puedo probar el tiempo real', 'Usa Node 22 o más reciente')
   } else {
-    const received = await new Promise((resolve) => {
+    /**
+     * received: llegó el aviso · no-event: hubo conexión pero no llegó el aviso
+     * (falta la migración 3) · no-connection: no se pudo abrir la conexión
+     * WebSocket (p. ej. un proxy de empresa que la bloquea).
+     * @type {'received' | 'no-event' | 'no-connection'}
+     */
+    const outcome = await new Promise((resolve) => {
       /** @type {ReturnType<typeof setTimeout>[]} */
       const timers = []
+      let subscribed = false
+      let finished = false
       const touch = () => void client.from('customers').update({ notes: `Prueba de tiempo real ${Date.now()}` }).eq('id', customer.id)
-      const done = (/** @type {boolean} */ value) => {
+      const done = (/** @type {'received' | 'no-event' | 'no-connection'} */ value) => {
+        if (finished) return
+        finished = true
         timers.forEach(clearTimeout)
         void client.removeChannel(channel)
         resolve(value)
       }
       const channel = client
         .channel(`verificacion-${randomUUID()}`)
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'customers', filter: `id=eq.${customer.id}` }, () => done(true))
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'customers', filter: `id=eq.${customer.id}` }, () => done('received'))
         .subscribe((status) => {
           const state = String(status)
-          if (state === 'SUBSCRIBED') timers.push(setTimeout(touch, 1_000), setTimeout(touch, 8_000))
-          if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT') done(false)
+          if (state === 'SUBSCRIBED') {
+            subscribed = true
+            timers.push(setTimeout(touch, 1_000), setTimeout(touch, 8_000))
+          }
+          if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT') done(subscribed ? 'no-event' : 'no-connection')
         })
-      timers.push(setTimeout(() => done(false), 20_000))
+      timers.push(setTimeout(() => done(subscribed ? 'no-event' : 'no-connection'), 20_000))
     })
-    check(Boolean(received), 'Los cambios llegan al instante a los demás dispositivos', 'No llegó el aviso de tiempo real en 20 s', `Ejecuta ${MIGRATIONS.realtime}`)
+    if (outcome === 'received') ok('Los cambios llegan al instante a los demás dispositivos')
+    else if (outcome === 'no-event') fail('Hubo conexión de tiempo real, pero no llegó el aviso del cambio en 20 s', `Ejecuta ${MIGRATIONS.realtime}`)
+    else {
+      warn(
+        'No se pudo abrir la conexión de tiempo real desde esta red, así que no pude comprobarlo',
+        'Algunas redes de empresa bloquean WebSocket. Repite la prueba desde otra red (casa o datos del celular) y revisa en verify_installation.sql la fila "Tiempo real activado en 6 tablas"',
+      )
+    }
   }
 
   // ─── 7. Fotos privadas ─────────────────────────────────────────────

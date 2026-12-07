@@ -53,9 +53,27 @@ npm run dev          # http://localhost:5173 con tus datos reales de Supabase
 
 ## 3. Configurar Supabase desde el panel web
 
+Enlaces directos del panel. Reemplaza `<ref>` por el identificador de tu proyecto: es lo que va antes de `.supabase.co` en tu URL.
+
+| Pantalla | Enlace |
+|---|---|
+| SQL Editor (consulta nueva) | `https://supabase.com/dashboard/project/<ref>/sql/new` |
+| Authentication → Sign In / Providers | `https://supabase.com/dashboard/project/<ref>/auth/providers` |
+| Authentication → Users | `https://supabase.com/dashboard/project/<ref>/auth/users` |
+| Authentication → URL Configuration | `https://supabase.com/dashboard/project/<ref>/auth/url-configuration` |
+| Storage | `https://supabase.com/dashboard/project/<ref>/storage/buckets` |
+| Table Editor | `https://supabase.com/dashboard/project/<ref>/editor` |
+| Project Settings → API Keys | `https://supabase.com/dashboard/project/<ref>/settings/api-keys` |
+
 ### 3.1 Ejecutar las migraciones (SQL Editor), en este orden
 
-En Supabase → **SQL Editor** → **New query**, pega cada archivo **completo** y presiona **Run**. Ejecuta cada uno una sola vez, en orden:
+En Supabase → **SQL Editor** → **New query**, pega cada archivo **completo** y presiona **Run**. Ejecuta cada uno una sola vez, en orden.
+
+Atajo para copiar un archivo completo en macOS, desde la carpeta del proyecto:
+
+```bash
+pbcopy < supabase/migrations/20261204000000_pedidos_schema.sql
+```
 
 | # | Archivo | Qué crea |
 |---|---|---|
@@ -163,6 +181,7 @@ Hace todo esto con datos reales y, al terminar, borra los datos de prueba ("Veri
 Si tienes la app abierta mientras corre, verás aparecer y desaparecer esos datos de prueba.
 
 - Si tu red usa un proxy (`HTTPS_PROXY`), el script lo detecta y lo usa.
+- En macOS también usa los certificados del sistema, por si el proxy de tu empresa inspecciona HTTPS.
 - Para no escribir credenciales cada vez, puedes usar las variables `VERIFY_EMAIL` y `VERIFY_PASSWORD`.
 
 ### 5.2 Desde la app
@@ -188,15 +207,17 @@ Si la app dice "Ejecuta las migraciones de Supabase", falta la sección 3.1.
    1. Crea un segundo usuario de prueba (sección 3.3).
    2. Ejecuta `npm run verify:supabase -- --login --second-user`.
    3. Comprueba que el segundo usuario **no puede** ver, modificar ni borrar los clientes, pedidos, productos, pagos, entregas ni fotos del primero, ni ligar datos a ellos.
-4. **Manual en SQL Editor.** Simula a otro usuario; debe salir `0` aunque tengas clientes:
+4. **Manual en SQL Editor.** Simula a otro usuario; debe salir `0` aunque tengas clientes. Pega las 3 líneas juntas y presiona Run; el editor muestra el resultado de la última:
    ```sql
-   begin;
    set local role authenticated;
    select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000000","role":"authenticated"}', true);
    select count(*) as clientes_visibles from public.customers;  -- 0
-   rollback;
    ```
-   Con el id de tu usuario (Authentication → Users) en lugar de los ceros, verás solo tus clientes.
+   - Con el id de tu usuario (Authentication → Users → columna UID) en lugar de los ceros, verás solo tus clientes.
+   - El cambio de rol dura solo esa ejecución.
+   - También puedes usar el selector de rol del SQL Editor, junto al botón Run, que dice `postgres`:
+     - Con `anon`, `select count(*) from public.customers;` debe dar *permission denied*.
+     - Con `authenticated` y un usuario elegido, muestra solo los datos de ese usuario.
 5. **Persistencia y sincronización.**
    1. Abre la app en la computadora y en el celular con el mismo usuario.
    2. Registra un pago en uno: el otro se actualiza solo.
@@ -249,6 +270,7 @@ npm run test:e2e   # Playwright con Google Chrome (o PLAYWRIGHT_CHANNEL=chromium
 
 - Cada cuenta tiene sus propios datos. No hay cuentas compartidas entre varias personas.
 - Se necesita internet. No hay modo sin conexión ni cola de cambios pendientes.
+- Algunas redes de empresa bloquean WebSocket. En esas redes la app funciona normal, pero los otros dispositivos no se actualizan solos: hay que recargar la página para ver los cambios.
 - Si falla el borrado de una foto en Storage, el archivo puede quedar huérfano. No afecta a los datos.
 - El reparto de pagos se calcula en la base de datos y también en la app, para mostrarlo al instante. Una prueba automática verifica que ambos coincidan.
 - El correo integrado de Supabase tiene límites de envío y solo entrega a correos del equipo del proyecto. Para recuperar contraseñas de otras personas, configura un SMTP propio (Authentication → Emails → SMTP Settings).
