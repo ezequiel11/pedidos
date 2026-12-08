@@ -15,6 +15,19 @@ async function expectNoHorizontalScroll(page: Page, where: string) {
     client: document.documentElement.clientWidth,
   }))
   expect(scroll, `desbordamiento horizontal en ${where}`).toBeLessThanOrEqual(client)
+  // Ningún botón o enlace tiene texto que se salga de su caja.
+  const overflowing = await page.evaluate(() => {
+    const problems: string[] = []
+    for (const el of document.querySelectorAll<HTMLElement>('button, a, [role="button"]')) {
+      if (!el.checkVisibility()) continue
+      if (getComputedStyle(el).textOverflow === 'ellipsis') continue
+      if (el.scrollWidth > el.clientWidth + 1) {
+        problems.push(`"${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40)}" ${el.scrollWidth}>${el.clientWidth}px`)
+      }
+    }
+    return problems
+  })
+  expect(overflowing, `botones con texto desbordado en ${where}`).toEqual([])
 }
 
 async function detailPaths(page: Page) {
@@ -34,7 +47,7 @@ test.beforeEach(async ({ page }) => {
 test('ninguna pantalla se desborda a lo ancho', async ({ page, isMobile }) => {
   const paths = [...ROUTES, ...(await detailPaths(page))]
   expect(paths.length).toBe(ROUTES.length + 2)
-  const widths = isMobile ? [360, 390, 412] : [page.viewportSize()!.width]
+  const widths = isMobile ? [320, 360, 390, 412] : [768, 1024, 1280, page.viewportSize()!.width, 1440, 1920]
   for (const width of widths) {
     await page.setViewportSize({ width, height: page.viewportSize()!.height })
     for (const path of paths) {

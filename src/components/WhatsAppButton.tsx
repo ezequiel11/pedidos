@@ -1,7 +1,6 @@
 import { MessageCircle } from 'lucide-react'
 import { whatsappUrl } from '../lib/whatsapp'
-import { cn } from '../lib/utils'
-import { buttonClass, type ButtonSize } from './ui/styles'
+import { blockLabelClass, buttonClass, type ButtonSize } from './ui/styles'
 
 /** Abre WhatsApp con un mensaje prellenado. Se desactiva si el cliente no tiene número. */
 export function WhatsAppButton({
@@ -25,13 +24,15 @@ export function WhatsAppButton({
   const classes = buttonClass(
     'whatsapp',
     iconOnly ? (size === 'sm' || size === 'icon-sm' ? 'icon-sm' : 'icon') : size,
-    cn(block && 'w-full', className),
+    className,
+    block,
   )
+  const text = iconOnly ? null : block ? <span className={blockLabelClass}>{label}</span> : label
   if (!url) {
     return (
       <button type="button" className={classes} disabled title="El cliente no tiene número de WhatsApp registrado">
         <MessageCircle className="size-4" aria-hidden />
-        {!iconOnly && label}
+        {text}
       </button>
     )
   }
@@ -46,7 +47,7 @@ export function WhatsAppButton({
       onClick={(e) => e.stopPropagation()}
     >
       <MessageCircle className="size-4" aria-hidden />
-      {!iconOnly && label}
+      {text}
     </a>
   )
 }

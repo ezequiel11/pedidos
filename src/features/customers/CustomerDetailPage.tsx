@@ -141,15 +141,18 @@ export function CustomerDetailPage() {
                 />
               )}
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2">
+            {/* En lg la columna izquierda es angosta: los botones van uno debajo del otro. */}
+            <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-1 xl:grid-cols-2">
               <Button
                 variant="primary"
+                block
                 icon={<HandCoins className="size-4" />}
                 onClick={() => sheets.open({ type: 'paymentForm', customerId: customer.id })}
               >
                 Registrar pago
               </Button>
               <WhatsAppButton
+                block
                 phone={customerWhatsApp(customer)}
                 message={balanceMessage(customer, { total: info.totalPrice, paid: info.totalPaid, balance: info.balance })}
                 label="Estado de cuenta"
@@ -207,7 +210,7 @@ export function CustomerDetailPage() {
             </div>
             {phoneLink && (
               <div className="pb-3">
-                <a href={phoneLink} className={buttonClass('secondary', 'sm', 'w-full')}>
+                <a href={phoneLink} className={buttonClass('secondary', 'sm', undefined, true)}>
                   <Phone className="size-4" aria-hidden /> Llamar
                 </a>
               </div>
@@ -217,17 +220,20 @@ export function CustomerDetailPage() {
 
         <div className="space-y-4 lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Segmented<Tab>
-              label="Historial del cliente"
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: 'compras', label: 'Compras', count: products.length },
-                { value: 'pagos', label: 'Pagos', count: payments.length },
-                { value: 'entregas', label: 'Entregas', count: deliveries.length },
-              ]}
-              className="w-full sm:w-auto"
-            />
+            {/* Con contadores grandes en pantallas muy angostas, las pestañas se desplazan en vez de ensanchar la página. */}
+            <div className="w-full min-w-0 overflow-x-auto scrollbar-none sm:w-auto">
+              <Segmented<Tab>
+                label="Historial del cliente"
+                value={tab}
+                onChange={setTab}
+                options={[
+                  { value: 'compras', label: 'Compras', count: products.length },
+                  { value: 'pagos', label: 'Pagos', count: payments.length },
+                  { value: 'entregas', label: 'Entregas', count: deliveries.length },
+                ]}
+                className="min-w-full sm:min-w-0"
+              />
+            </div>
             <div className="flex gap-2">
               {deliverable.length > 0 && (
                 <Button

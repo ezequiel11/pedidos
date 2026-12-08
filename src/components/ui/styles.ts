@@ -21,9 +21,24 @@ const SIZES: Record<ButtonSize, string> = {
   'icon-sm': 'size-8 rounded-lg',
 }
 
-export function buttonClass(variant: ButtonVariant = 'primary', size: ButtonSize = 'md', className?: string): string {
+/**
+ * Clases de botón. `block` = ancho completo: ocupa todo el ancho disponible y,
+ * en una fila con otros botones, se encoge para repartirse el espacio
+ * (`min-w-0` deja que baje de su ancho de texto; el texto va en
+ * `blockLabelClass` y pasa a dos líneas si no cabe, sin salirse).
+ * Sin `block` conserva su tamaño natural y nunca se aplasta (`shrink-0`).
+ * Ojo: `w-full` + `shrink-0` en una fila hace que cada botón mida el 100 % y
+ * el segundo quede fuera de la pantalla.
+ */
+export function buttonClass(
+  variant: ButtonVariant = 'primary',
+  size: ButtonSize = 'md',
+  className?: string,
+  block = false,
+): string {
   return cn(
-    'inline-flex shrink-0 select-none items-center justify-center font-semibold whitespace-nowrap transition-colors',
+    'inline-flex select-none items-center justify-center font-semibold whitespace-nowrap transition-colors',
+    block ? 'w-full min-w-0 shrink' : 'shrink-0',
     'focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200',
     'disabled:pointer-events-none disabled:opacity-50',
     VARIANTS[variant],
@@ -31,6 +46,9 @@ export function buttonClass(variant: ButtonVariant = 'primary', size: ButtonSize
     className,
   )
 }
+
+/** Texto de un botón `block`: en pantallas muy angostas se acomoda en dos líneas dentro del botón. */
+export const blockLabelClass = 'min-w-0 text-center leading-tight whitespace-normal'
 
 export const inputClass = cn(
   'block w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-base text-zinc-900 shadow-xs sm:text-sm',

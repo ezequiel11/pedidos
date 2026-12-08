@@ -1,7 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { LoaderCircle } from 'lucide-react'
-import { buttonClass, type ButtonSize, type ButtonVariant } from './styles'
-import { cn } from '../../lib/utils'
+import { blockLabelClass, buttonClass, type ButtonSize, type ButtonVariant } from './styles'
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant
@@ -26,13 +25,13 @@ export function Button({
   return (
     <button
       type={type}
-      className={buttonClass(variant, size, cn(block && 'w-full', className))}
+      className={buttonClass(variant, size, className, block)}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...rest}
     >
       {loading ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : icon}
-      {children}
+      {block ? <span className={blockLabelClass}>{children}</span> : children}
     </button>
   )
 }

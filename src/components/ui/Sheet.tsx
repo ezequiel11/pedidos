@@ -39,7 +39,7 @@ export function Sheet({ title, description, onClose, children, footer, headerAct
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          'relative flex max-h-[94dvh] w-full animate-sheet-up flex-col rounded-t-3xl bg-white shadow-2xl outline-none',
+          'relative flex max-h-[94dvh] w-full min-w-0 animate-sheet-up flex-col rounded-t-3xl bg-white shadow-2xl outline-none',
           'sm:max-h-none sm:h-dvh sm:animate-sheet-left sm:rounded-none sm:rounded-l-3xl',
           size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-lg',
         )}
